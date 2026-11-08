@@ -337,9 +337,6 @@ constructor(
 
     var shouldUpdateSquishinessOnMedia by mutableStateOf(false)
 
-    val animateTilesExpansion: Boolean
-        get() = inFirstPage && !mediaSuddenlyAppearingInLandscape
-
     val isEditing by
         hydrator.hydratedStateOf(
             traceName = "isEditing",
@@ -353,9 +350,6 @@ constructor(
 
     private val inFirstPage: Boolean
         get() = inFirstPageViewModel.inFirstPage
-
-    private val mediaSuddenlyAppearingInLandscape: Boolean
-        get() = !qqsMediaInRow && qsMediaInRow
 
     private val collapsedLandscapeMedia by
         hydrator.hydratedStateOf(

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="isoline_device_pulse_title">Device pulse</string>
+    <string name="isoline_device_pulse_details">Details</string>
+    <string name="isoline_device_pulse_processor">Processor</string>
+    <string name="isoline_device_pulse_battery">Battery</string>
+    <string name="isoline_device_pulse_memory">Memory</string>
+    <string name="isoline_device_pulse_frequency">Frequency</string>
+    <!-- Pulse values: %1$s is a locale-formatted number. -->
+    <string name="isoline_pulse_celsius">%1$s °C</string>
+    <string name="isoline_pulse_percent">%1$d %%</string>
+    <string name="isoline_pulse_gb">%1$s GB</string>
+    <string name="isoline_pulse_ghz">%1$s GHz</string>
+    <string name="isoline_pulse_cpu_secondary">load %1$d %%</string>
+    <!-- %1$d battery level, %2$s signed current in amperes, e.g. "+1.9". -->
+    <string name="isoline_pulse_battery_secondary">%1$d %% · %2$s A</string>
+    <!-- %1$s total memory with unit, %2$s used swap in GB. -->
+    <string name="isoline_pulse_memory_secondary">of %1$s · swap %2$s</string>
+    <string name="isoline_pulse_frequency_secondary">GHz · big cores</string>
+    <string name="isoline_auto_brightness_on">Auto-brightness on</string>
+    <string name="isoline_auto_brightness_off">Auto-brightness off</string>
+    <!-- Edit mode subtitle: tiles can no longer be resized. -->
+    <string name="isoline_select_to_rearrange_tiles">Select tiles to rearrange</string>
+</resources>

@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.media.controls.ui.controller.MediaLocation
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
+import com.android.systemui.qs.isoline.IsolineQsConfig
 import com.android.systemui.qs.panels.domain.interactor.LargeTileSpanInteractor
 import com.android.systemui.qs.panels.domain.interactor.QSColumnsInteractor
 import dagger.assisted.Assisted
@@ -38,36 +39,28 @@ import kotlinx.coroutines.launch
 class QSColumnsViewModel
 @AssistedInject
 constructor(
-    interactor: QSColumnsInteractor,
+    // Isoline: kept for the injection graph and test fixtures; the grid size is fixed below.
+    @Suppress("UNUSED_PARAMETER") interactor: QSColumnsInteractor,
     mediaInRowInLandscapeViewModelFactory: MediaInRowInLandscapeViewModel.Factory,
-    private val largeTileSpanInteractor: LargeTileSpanInteractor,
+    @Suppress("UNUSED_PARAMETER") largeTileSpanInteractor: LargeTileSpanInteractor,
     @Assisted @MediaLocation mediaLocation: Int?,
     @Assisted mediaUiBehavior: MediaUiBehavior?,
 ) : HydratedActivatable() {
 
     val columns by derivedStateOf {
+        // Isoline: a fixed four-column grid (two wide tiles per row). When media shows in a
+        // row next to the tiles (landscape), the grid gets half the width and half the columns,
+        // as in stock: one wide tile per row.
         if (mediaInRowInLandscapeViewModel?.shouldMediaShowInRow == true) {
-            columnsWithoutMedia / 2
+            IsolineQsConfig.EXPANDED_TILE_COLUMNS / 2
         } else {
-            columnsWithoutMedia
+            IsolineQsConfig.EXPANDED_TILE_COLUMNS
         }
     }
 
-    private val maxSpan by
-        largeTileSpanInteractor.tileMaxWidth.hydratedStateOf(
-            initialValue = largeTileSpanInteractor.defaultTileMaxWidth
-        )
-
-    private val useExtraLargeTiles by
-        largeTileSpanInteractor.useExtraLargeTiles.hydratedStateOf(initialValue = false)
-
     val largeSpan: Int
-        get() =
-            if (useExtraLargeTiles) {
-                if (columns > maxSpan) columns / 2 else columns
-            } else {
-                largeTileSpanInteractor.defaultTileMaxWidth
-            }
+        // Isoline: every expanded tile is wide; it never spans more than the grid has.
+        get() = minOf(IsolineQsConfig.EXPANDED_TILE_SPAN, columns)
 
     private val mediaInRowInLandscapeViewModel =
         if (mediaLocation != null && mediaUiBehavior != null) {
@@ -75,8 +68,6 @@ constructor(
         } else {
             null
         }
-
-    private val columnsWithoutMedia by interactor.columns.hydratedStateOf()
 
     override suspend fun onActivated() {
         coroutineScope { launch { mediaInRowInLandscapeViewModel?.activate() } }

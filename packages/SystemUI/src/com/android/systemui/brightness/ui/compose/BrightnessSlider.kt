@@ -115,6 +115,8 @@ import com.android.systemui.haptics.slider.SeekableSliderTrackerConfig
 import com.android.systemui.haptics.slider.SliderHapticFeedbackConfig
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.qs.isoline.IsolineAutoBrightnessToggle
+import com.android.systemui.qs.isoline.IsolineBrightnessTrack
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
 import com.android.systemui.util.policy.PolicyRestriction
@@ -142,6 +144,7 @@ fun BrightnessSlider(
     showToast: () -> Unit = {},
     hapticsViewModelFactory: SliderHapticsViewModel.Factory,
     dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
+    isIsolineStyle: Boolean = false,
 ) {
     var value by remember(gammaValue) { mutableIntStateOf(gammaValue) }
     val animatedValue by
@@ -162,7 +165,19 @@ fun BrightnessSlider(
                 SeekableSliderTrackerConfig(),
             )
         }
-    val colors = SystemUISliderColors.Defaults
+    // Isoline: the shade variant uses the ROM palette for a solid pill track.
+    val colors =
+        if (isIsolineStyle) {
+            SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainer,
+                activeTickColor = MaterialTheme.colorScheme.onPrimary,
+                inactiveTickColor = MaterialTheme.colorScheme.onSurface,
+            )
+        } else {
+            SystemUISliderColors.Defaults
+        }
 
     // The value state is recreated every time gammaValue changes, so we recreate this derivedState
     // We have to use value as that's the value that changes when the user is dragging (gammaValue
@@ -240,7 +255,8 @@ fun BrightnessSlider(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
     ) {
-        Slider(
+        Box(modifier = Modifier.weight(1f)) {
+            Slider(
             value = animatedValue,
             valueRange = floatValueRange,
             enabled = enabled,
@@ -264,7 +280,7 @@ fun BrightnessSlider(
             },
             modifier =
                 Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .sysuiResTag("slider")
                     .semantics(mergeDescendants = true) {
                         this.text = AnnotatedString(contentDescription)
@@ -281,14 +297,24 @@ fun BrightnessSlider(
                 },
         interactionSource = interactionSource,
         thumb = {
-            SliderDefaults.Thumb(
-                interactionSource = interactionSource,
-                enabled = enabled,
-                thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
-                colors = colors,
-            )
+            if (isIsolineStyle) {
+                // Isoline: retain the drag target geometry without drawing an indicator line.
+                Spacer(Modifier.width(dimensions.thumbWidth).height(dimensions.trackHeight))
+            } else {
+                SliderDefaults.Thumb(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
+                    colors = colors,
+                )
+            }
         },
         track = { sliderState ->
+            if (isIsolineStyle) {
+                // Isoline: draw one uninterrupted, fully rounded primary/surface pill.
+                IsolineBrightnessTrack(sliderState, dimensions.trackHeight)
+                return@Slider
+            }
             var showIconActive by remember { mutableStateOf(true) }
             val iconActiveAlphaAnimatable = remember {
                 Animatable(
@@ -368,9 +394,23 @@ fun BrightnessSlider(
                 colors = colors,
             )
         },
-    )
+            )
 
-        if (hasAutoBrightness && showAutoBrightness) {
+            // Isoline: the in-track sun owns this touch target, so it cannot begin a drag.
+            if (isIsolineStyle && hasAutoBrightness) {
+                IsolineAutoBrightnessToggle(
+                    autoMode = autoMode,
+                    enabled = enabled || isRestricted,
+                    restriction = restriction,
+                    onRestrictedClick = onRestrictedClick,
+                    onIconClick = onIconClick,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
+            }
+        }
+
+        // Isoline: the shade replaces the adjacent button with the in-track sun above.
+        if (!isIsolineStyle && hasAutoBrightness && showAutoBrightness) {
             Spacer(modifier = Modifier.width(10.dp))
             drawAutoBrightnessButton(autoMode = autoMode, onIconClick = onIconClick)
         }
@@ -459,6 +499,7 @@ fun BrightnessSliderContainer(
     modifier: Modifier = Modifier,
     containerColors: ContainerColors,
     dimensions: BrightnessSliderDimensions = BrightnessSliderDimensions.Default,
+    isIsolineStyle: Boolean = false,
 ) {
     val gamma = viewModel.currentBrightness.value
     if (gamma == BrightnessSliderViewModel.initialValue.value) { // Ignore initial negative value.
@@ -554,6 +595,8 @@ fun BrightnessSliderContainer(
                 )
             },
             dimensions = dimensions,
+            // Isoline: opt in only from the Compose shade; brightness dialogs stay stock.
+            isIsolineStyle = isIsolineStyle,
         )
     }
 }

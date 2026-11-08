@@ -24,11 +24,10 @@ import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.media.controls.ui.controller.MediaHierarchyManager.Companion.LOCATION_QQS
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaCarouselVisibility
+import com.android.systemui.qs.isoline.IsolineQsConfig
 import com.android.systemui.qs.panels.domain.interactor.QuickQuickSettingsRowInteractor
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
-import com.android.systemui.qs.panels.shared.model.splitInRowsSequence
 import com.android.systemui.qs.pipeline.domain.interactor.CurrentTilesInteractor
-import com.android.systemui.qs.pipeline.shared.TileSpec
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.coroutineScope
@@ -38,60 +37,40 @@ class QuickQuickSettingsViewModel
 @AssistedInject
 constructor(
     tilesInteractor: CurrentTilesInteractor,
-    qsColumnsViewModelFactory: QSColumnsViewModel.Factory,
-    quickQuickSettingsRowInteractor: QuickQuickSettingsRowInteractor,
+    // Isoline: QQS is one fixed row (IsolineQsConfig), so the column, row and tile size
+    // sources are unused; the parameters stay for the injection graph and test fixtures.
+    @Suppress("UNUSED_PARAMETER") qsColumnsViewModelFactory: QSColumnsViewModel.Factory,
+    @Suppress("UNUSED_PARAMETER") quickQuickSettingsRowInteractor: QuickQuickSettingsRowInteractor,
     mediaInRowInLandscapeViewModelFactory: MediaInRowInLandscapeViewModel.Factory,
     val squishinessViewModel: TileSquishinessViewModel,
-    iconTilesViewModel: IconTilesViewModel,
+    @Suppress("UNUSED_PARAMETER") iconTilesViewModel: IconTilesViewModel,
     val tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
 ) : HydratedActivatable() {
 
-    private val qsColumnsViewModel = qsColumnsViewModelFactory.create(LOCATION_QQS, mediaUiBehavior)
     private val mediaInRowViewModel =
         mediaInRowInLandscapeViewModelFactory.create(LOCATION_QQS, mediaUiBehavior)
 
     val columns: Int
-        get() = qsColumnsViewModel.columns
-
-    private val largeTiles by iconTilesViewModel.largeTiles.hydratedStateOf()
-
-    private val rows: Int
-        get() =
-            if (mediaInRowViewModel.shouldMediaShowInRow) {
-                rowsWithoutMedia * 2
-            } else {
-                rowsWithoutMedia
-            }
-
-    private val rowsWithoutMedia by
-        quickQuickSettingsRowInteractor.rows.hydratedStateOf(
-            initialValue = quickQuickSettingsRowInteractor.defaultRows
-        )
-
-    private val largeTilesSpan: Int
-        get() = qsColumnsViewModel.largeSpan
+        // Isoline: QQS is always one row of six icon-only tiles.
+        get() = IsolineQsConfig.QUICK_TILE_COLUMNS
 
     private val currentTiles by tilesInteractor.currentTiles.hydratedStateOf()
 
     val tileViewModels by derivedStateOf {
         currentTiles
-            .map { SizedTileImpl(TileViewModel(it.tile, it.spec, it.expandable), it.spec.width()) }
-            .let { splitInRowsSequence(it, columns).take(rows).toList().flatten() }
+            // Isoline: mirror the first six normal QS tiles, independent of saved tile sizes.
+            .take(IsolineQsConfig.QUICK_TILES)
+            .map { SizedTileImpl(TileViewModel(it.tile, it.spec, it.expandable), 1) }
     }
 
     override suspend fun onActivated() {
-        coroutineScope {
-            launch { qsColumnsViewModel.activate() }
-            launch { mediaInRowViewModel.activate() }
-        }
+        coroutineScope { launch { mediaInRowViewModel.activate() } }
     }
 
     @AssistedFactory
     interface Factory {
         fun create(): QuickQuickSettingsViewModel
     }
-
-    private fun TileSpec.width(): Int = if (largeTiles.contains(this)) largeTilesSpan else 1
 
     companion object {
         /** Behavior of the media carousel in quick quick settings */

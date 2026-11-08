@@ -166,6 +166,7 @@ import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.compose.load
 import com.android.systemui.common.ui.icons.Undo
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.qs.isoline.IsolineQsConfig
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
 import com.android.systemui.qs.panels.ui.compose.DragAndDropState
 import com.android.systemui.qs.panels.ui.compose.DragType
@@ -550,7 +551,9 @@ private fun TopBarSubtitle(
         val text =
             when (state) {
                 EditModeHeaderState.Place -> stringResource(id = R.string.tap_to_position_tile)
-                EditModeHeaderState.Idle -> stringResource(id = R.string.select_to_rearrange_tiles)
+                // Isoline: tiles cannot be resized, so the subtitle drops "and resize".
+                EditModeHeaderState.Idle ->
+                    stringResource(id = R.string.isoline_select_to_rearrange_tiles)
             }
         Text(text = text, style = MaterialTheme.typography.bodyMedium)
     }
@@ -980,7 +983,8 @@ private fun LazyGridItemScope.TileGridCell(
         when (tileState) {
             TileState.Removable ->
                 stringResource(id = R.string.accessibility_qs_edit_remove_tile_action)
-            TileState.Selected -> toggleSizeLabel
+            // Isoline: selected tiles remain movable but have no resize action.
+            TileState.Selected -> null
             TileState.New,
             TileState.None,
             TileState.Placeable,
@@ -997,7 +1001,13 @@ private fun LazyGridItemScope.TileGridCell(
         onRemoveTile(cell.tile.tileSpec)
     }
     InteractiveTileContainer(
-        tileState = tileState,
+        // Isoline: Placeable retains the selection border without a resize handle.
+        tileState =
+            if (!IsolineQsConfig.TILES_RESIZABLE && tileState == TileState.Selected) {
+                TileState.Placeable
+            } else {
+                tileState
+            },
         resizingState = resizingState,
         modifier =
             modifier
@@ -1008,7 +1018,7 @@ private fun LazyGridItemScope.TileGridCell(
         onClick = {
             if (tileState == TileState.Removable) {
                 removeTile()
-            } else if (tileState == TileState.Selected) {
+            } else if (IsolineQsConfig.TILES_RESIZABLE && tileState == TileState.Selected) {
                 coroutineScope.launch { resizingState.toggleCurrentValue() }
             }
         },
@@ -1058,12 +1068,17 @@ private fun LazyGridItemScope.TileGridCell(
                             )
                         } else {
                             // Don't allow for resizing during placement mode
-                            actions.add(
-                                CustomAccessibilityAction(toggleSizeLabel) {
-                                    onResize(FinalResizeOperation(cell.tile.tileSpec, !cell.isIcon))
-                                    true
-                                }
-                            )
+                            // Isoline: omit the resize accessibility action.
+                            if (IsolineQsConfig.TILES_RESIZABLE) {
+                                actions.add(
+                                    CustomAccessibilityAction(toggleSizeLabel) {
+                                        onResize(
+                                            FinalResizeOperation(cell.tile.tileSpec, !cell.isIcon)
+                                        )
+                                        true
+                                    }
+                                )
+                            }
                             actions.add(
                                 CustomAccessibilityAction(toggleSelectionLabel) {
                                     selectionState.toggleSelection(cell.tile.tileSpec)
@@ -1085,7 +1100,12 @@ private fun LazyGridItemScope.TileGridCell(
                     alpha = { containerAlpha },
                     color = { colors.background },
                 )
-                .keyboardShortcuts(cell.tile.tileSpec, selectionState) {
+                .keyboardShortcuts(
+                    cell.tile.tileSpec,
+                    selectionState,
+                    // Isoline: disable the keyboard resize shortcut.
+                    resizeEnabled = IsolineQsConfig.TILES_RESIZABLE,
+                ) {
                     onResize(FinalResizeOperation(cell.tile.tileSpec, !cell.isIcon))
                 }
                 .thenIf(isSelectable) { selectableModifier }
@@ -1370,6 +1390,7 @@ private fun Modifier.tileBackground(
 private fun Modifier.keyboardShortcuts(
     tileSpec: TileSpec,
     selectionState: MutableSelectionState,
+    resizeEnabled: Boolean = true,
     onResize: () -> Unit,
 ): Modifier {
     return focusable().onKeyEvent {
@@ -1386,8 +1407,13 @@ private fun Modifier.keyboardShortcuts(
                     true
                 }
                 Key.R -> { // Resize
-                    onResize()
-                    true
+                    // Isoline: consume nothing when resizing is disabled.
+                    if (resizeEnabled) {
+                        onResize()
+                        true
+                    } else {
+                        false
+                    }
                 }
                 else -> false
             }

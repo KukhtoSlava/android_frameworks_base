@@ -66,7 +66,9 @@ fun ContentScope.QuickQuickSettings(
             Element(it.tile.spec.toElementKey(), Modifier) {
                 Tile(
                     tile = it.tile,
-                    iconOnly = it.isIcon,
+                    // Isoline: QQS tiles are always circular icon-only controls.
+                    iconOnly = true,
+                    circular = true,
                     squishiness = { squishiness },
                     coroutineScope = scope,
                     bounceableInfo =

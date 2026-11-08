@@ -21,15 +21,14 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.log.LogBuffer
 import com.android.systemui.log.core.LogLevel
-import com.android.systemui.qs.QSEditEvent
 import com.android.systemui.qs.panels.data.repository.DefaultLargeTilesRepository
 import com.android.systemui.qs.panels.shared.model.PanelsLog
 import com.android.systemui.qs.pipeline.domain.interactor.CurrentTilesInteractor
 import com.android.systemui.qs.pipeline.shared.TileSpec
-import com.android.systemui.qs.pipeline.shared.metricSpec
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 
@@ -41,15 +40,22 @@ constructor(
     private val repo: DefaultLargeTilesRepository,
     private val currentTilesInteractor: CurrentTilesInteractor,
     private val preferencesInteractor: QSPreferencesInteractor,
-    private val uiEventLogger: UiEventLogger,
+    // Isoline: retained for source compatibility while resize logging is disabled.
+    @Suppress("UNUSED_PARAMETER") uiEventLogger: UiEventLogger,
     @PanelsLog private val logBuffer: LogBuffer,
     @Background private val scope: CoroutineScope,
 ) {
 
     val largeTilesSpecs =
-        preferencesInteractor.largeTilesSpecs
+        // Isoline: all current QS tiles are wide; saved resize preferences are ignored.
+        currentTilesInteractor.currentTiles
+            .map { tiles -> tiles.map { it.spec }.toSet() }
             .onEach { logChange(it) }
-            .stateIn(scope, SharingStarted.Eagerly, repo.defaultLargeTiles)
+            .stateIn(
+                scope,
+                SharingStarted.Eagerly,
+                currentTilesInteractor.currentTilesSpecs.toSet(),
+            )
 
     fun isIconTile(spec: TileSpec): Boolean = !largeTilesSpecs.value.contains(spec)
 
@@ -72,31 +78,10 @@ constructor(
         preferencesInteractor.setLargeTilesSpecs(repo.defaultLargeTiles)
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun resize(spec: TileSpec, toIcon: Boolean) {
-        if (!isCurrent(spec)) {
-            return
-        }
-
-        val isIcon = !largeTilesSpecs.value.contains(spec)
-        if (toIcon && !isIcon) {
-            preferencesInteractor.setLargeTilesSpecs(largeTilesSpecs.value - spec)
-            uiEventLogger.log(
-                /* event= */ QSEditEvent.QS_EDIT_RESIZE_SMALL,
-                /* uid= */ 0,
-                /* packageName= */ spec.metricSpec,
-            )
-        } else if (!toIcon && isIcon) {
-            preferencesInteractor.setLargeTilesSpecs(largeTilesSpecs.value + spec)
-            uiEventLogger.log(
-                /* event= */ QSEditEvent.QS_EDIT_RESIZE_LARGE,
-                /* uid= */ 0,
-                /* packageName= */ spec.metricSpec,
-            )
-        }
-    }
-
-    private fun isCurrent(spec: TileSpec): Boolean {
-        return currentTilesInteractor.currentTilesSpecs.contains(spec)
+        // Isoline: tile resizing is disabled by design.
+        return
     }
 
     private fun logChange(specs: Set<TileSpec>) {
