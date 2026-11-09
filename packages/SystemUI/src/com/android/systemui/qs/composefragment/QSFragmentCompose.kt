@@ -18,6 +18,8 @@ package com.android.systemui.qs.composefragment
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Path
@@ -128,6 +130,7 @@ import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
 import com.android.systemui.media.remedia.ui.compose.MediaUiBehavior
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
+import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.qs.QS
 import com.android.systemui.plugins.qs.QSContainerController
 import com.android.systemui.qs.composefragment.SceneKeys.QuickQuickSettings
@@ -182,6 +185,8 @@ constructor(
     private val dumpManager: DumpManager,
     @Background private val backgroundDispatcher: CoroutineDispatcher,
     @ShadeDisplayAware private val configurationController: ConfigurationController,
+    // Isoline: launches monitor details while dismissing keyguard and the shade.
+    private val activityStarter: ActivityStarter,
 ) : LifecycleFragment(), QS, Dumpable {
 
     private val scrollListener = MutableStateFlow<QS.ScrollListener?>(null)
@@ -731,7 +736,7 @@ constructor(
                     @Composable {
                         // Isoline: pulse is part of measured QQS content, keeping min-height exact.
                         Column(verticalArrangement = spacedBy(8.dp)) {
-                            CompactDevicePulse()
+                            CompactDevicePulse(isListening = isListening)
                             QuickQuickSettings(
                                 viewModel = viewModel.quickQuickSettingsViewModel,
                                 listening = isListening,
@@ -869,7 +874,21 @@ constructor(
                             @Composable {
                                 // Isoline: the expanded pulse card sits directly above the grid.
                                 Column(verticalArrangement = spacedBy(8.dp)) {
-                                    ExpandedDevicePulse()
+                                    val monitorIntent =
+                                        remember { resolveIsolineMonitorIntent() }
+                                    ExpandedDevicePulse(
+                                        isListening = isListening,
+                                        onDetailsClick =
+                                            monitorIntent?.let { intent ->
+                                                {
+                                                    activityStarter
+                                                        .postStartActivityDismissingKeyguard(
+                                                            intent,
+                                                            0,
+                                                        )
+                                                }
+                                            }
+                                    )
                                     Box {
                                         GridAnchor()
 
@@ -931,6 +950,27 @@ constructor(
             }
             Spacer(Modifier.height { bottomContentPadding }.fillMaxWidth())
         }
+    }
+
+    private fun resolveIsolineMonitorIntent(): Intent? {
+        val intent =
+            Intent(ISOLINE_MONITOR_ACTION)
+                .addCategory(Intent.CATEGORY_DEFAULT)
+                // Isoline: only the monitor app may handle it, no other app can claim the action.
+                .setPackage(ISOLINE_MONITOR_PACKAGE)
+        // Isoline: the shade is composed at boot, before the first unlock, when the
+        // monitor (not direct-boot aware) is hidden from a plain query. Match both kinds so
+        // the result does not depend on the lock state; the launch itself unlocks first.
+        val flags =
+            PackageManager.MATCH_DEFAULT_ONLY or
+                PackageManager.MATCH_DIRECT_BOOT_AWARE or
+                PackageManager.MATCH_DIRECT_BOOT_UNAWARE
+        return intent.takeIf { context?.packageManager?.resolveActivity(it, flags) != null }
+    }
+
+    private companion object {
+        const val ISOLINE_MONITOR_ACTION = "org.isoline.monitor.action.MONITOR"
+        const val ISOLINE_MONITOR_PACKAGE = "org.isoline.monitor"
     }
 
     @Composable

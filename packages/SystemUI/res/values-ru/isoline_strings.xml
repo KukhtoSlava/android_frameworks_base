@@ -7,11 +7,12 @@
     <string name="isoline_device_pulse_memory">Память</string>
     <string name="isoline_device_pulse_frequency">Частота</string>
     <string name="isoline_pulse_celsius">%1$s °C</string>
-    <string name="isoline_pulse_percent">%1$d %%</string>
+    <string name="isoline_pulse_percent">%1$s %%</string>
     <string name="isoline_pulse_gb">%1$s ГБ</string>
     <string name="isoline_pulse_ghz">%1$s ГГц</string>
-    <string name="isoline_pulse_cpu_secondary">нагрузка %1$d %%</string>
-    <string name="isoline_pulse_battery_secondary">%1$d %% · %2$s А</string>
+    <string name="isoline_pulse_cpu_secondary">нагрузка %1$s</string>
+    <string name="isoline_pulse_battery_secondary">%1$s · %2$s</string>
+    <string name="isoline_pulse_amperes">%1$s А</string>
     <string name="isoline_pulse_memory_secondary">из %1$s · своп %2$s</string>
     <string name="isoline_pulse_frequency_secondary">ГГц · большие ядра</string>
     <string name="isoline_auto_brightness_on">Автояркость включена</string>

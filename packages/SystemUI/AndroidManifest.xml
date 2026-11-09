@@ -22,6 +22,9 @@
     xmlns:tools="http://schemas.android.com/tools"
     coreApp="true">
 
+    <!-- Isoline: receive live device-monitor samples while the shade is listening. -->
+    <uses-permission android:name="org.isoline.monitor.permission.ACCESS_MONITOR" />
+
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Used to read wallpaper -->

@@ -8,13 +8,14 @@
     <string name="isoline_device_pulse_frequency">Frequency</string>
     <!-- Pulse values: %1$s is a locale-formatted number. -->
     <string name="isoline_pulse_celsius">%1$s °C</string>
-    <string name="isoline_pulse_percent">%1$d %%</string>
+    <string name="isoline_pulse_percent">%1$s %%</string>
     <string name="isoline_pulse_gb">%1$s GB</string>
     <string name="isoline_pulse_ghz">%1$s GHz</string>
-    <string name="isoline_pulse_cpu_secondary">load %1$d %%</string>
-    <!-- %1$d battery level, %2$s signed current in amperes, e.g. "+1.9". -->
-    <string name="isoline_pulse_battery_secondary">%1$d %% · %2$s A</string>
-    <!-- %1$s total memory with unit, %2$s used swap in GB. -->
+    <string name="isoline_pulse_cpu_secondary">load %1$s</string>
+    <!-- %1$s battery level with unit, %2$s signed current with unit. -->
+    <string name="isoline_pulse_battery_secondary">%1$s · %2$s</string>
+    <string name="isoline_pulse_amperes">%1$s A</string>
+    <!-- %1$s total memory with unit, %2$s used swap with unit. -->
     <string name="isoline_pulse_memory_secondary">of %1$s · swap %2$s</string>
     <string name="isoline_pulse_frequency_secondary">GHz · big cores</string>
     <string name="isoline_auto_brightness_on">Auto-brightness on</string>

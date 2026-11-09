@@ -486,6 +486,8 @@ android_library {
     }),
     defaults: ["SystemUI-srcs-defaults"],
     static_libs: [
+        // Isoline: shared contract for live device-monitor samples.
+        "isoline-monitor-aidl",
         "//frameworks/libs/systemui:compilelib",
         "com.android.systemui.bundle.phone_api",
         "SystemUI-res",

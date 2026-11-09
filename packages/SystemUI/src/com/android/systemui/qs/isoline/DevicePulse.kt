@@ -32,13 +32,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,45 +54,69 @@ import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 
+/** Shown instead of a value while there is no real data yet. */
+private const val NO_DATA = "—"
+
+/** [block] formats a known value; an unknown value is a dash. */
 @Composable
-fun CompactDevicePulse(
-    modifier: Modifier = Modifier,
-    provider: DevicePulseProvider = FakeDevicePulseProvider,
-) {
-    val data = remember(provider) { provider.snapshot() }
+private inline fun <T : Any> T?.text(block: @Composable (T) -> String): String =
+    if (this == null) NO_DATA else block(this)
+
+@Composable
+private fun rememberPulseData(listening: Boolean): DevicePulseData? {
+    val context = LocalContext.current
+    val client = remember(context) { IsolineMonitorClient(context) }
+    // Start from the last reading of this process, so an opened shade shows values at once
+    // instead of dashes; the live stream replaces them within a second.
+    var data by remember { mutableStateOf(IsolineMonitorClient.lastKnown) }
+    LaunchedEffect(client, listening) {
+        if (listening) {
+            // A missing reading (service not bound yet) keeps the last known values.
+            client.samples.collect { sample -> if (sample != null) data = sample }
+        }
+    }
+    return data
+}
+
+@Composable
+fun CompactDevicePulse(modifier: Modifier = Modifier, isListening: () -> Boolean = { false }) {
+    val data = rememberPulseData(isListening())
     val format = rememberPulseFormat()
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier.fillMaxWidth()) {
         CompactMetric(
             label = R.string.isoline_device_pulse_processor,
             value =
-                stringResource(R.string.isoline_pulse_celsius, format.whole(data.cpuTemperatureC)),
-            progress = data.cpuTemperatureFraction,
+                data?.cpuTemperatureC.text {
+                    stringResource(R.string.isoline_pulse_celsius, format.whole(it))
+                },
+            progress = data?.cpuTemperatureFraction ?: 0f,
             modifier = Modifier.weight(1f),
         )
         CompactMetric(
             label = R.string.isoline_device_pulse_battery,
             value =
-                stringResource(
-                    R.string.isoline_pulse_celsius,
-                    format.whole(data.batteryTemperatureC),
-                ),
-            progress = data.batteryTemperatureFraction,
+                data?.batteryTemperatureC.text {
+                    stringResource(R.string.isoline_pulse_celsius, format.whole(it))
+                },
+            progress = data?.batteryTemperatureFraction ?: 0f,
             modifier = Modifier.weight(1f),
         )
         CompactMetric(
             label = R.string.isoline_device_pulse_memory,
-            value = stringResource(R.string.isoline_pulse_percent, data.memoryUsedPercent),
-            progress = data.memoryFraction,
+            value =
+                data?.memoryUsedPercent.text {
+                    stringResource(R.string.isoline_pulse_percent, it.toString())
+                },
+            progress = data?.memoryFraction ?: 0f,
             modifier = Modifier.weight(1f),
         )
         CompactMetric(
             label = R.string.isoline_device_pulse_frequency,
             value =
-                stringResource(
-                    R.string.isoline_pulse_ghz,
-                    format.oneDecimal(data.bigCoreFrequencyGhz),
-                ),
-            progress = data.frequencyFraction,
+                data?.bigCoreFrequencyGhz.text {
+                    stringResource(R.string.isoline_pulse_ghz, format.oneDecimal(it))
+                },
+            progress = data?.frequencyFraction ?: 0f,
             modifier = Modifier.weight(1f),
         )
     }
@@ -95,9 +125,10 @@ fun CompactDevicePulse(
 @Composable
 fun ExpandedDevicePulse(
     modifier: Modifier = Modifier,
-    provider: DevicePulseProvider = FakeDevicePulseProvider,
+    isListening: () -> Boolean = { false },
+    onDetailsClick: (() -> Unit)? = null,
 ) {
-    val data = remember(provider) { provider.snapshot() }
+    val data = rememberPulseData(isListening())
     val format = rememberPulseFormat()
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -116,41 +147,59 @@ fun ExpandedDevicePulse(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(start = 8.dp).weight(1f),
                 )
-                // Plain text until the device monitor screen exists (stage 3): a button
-                // without an action would still look and announce itself as clickable.
-                Text(
-                    text = stringResource(R.string.isoline_device_pulse_details),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelLarge,
-                )
+                if (onDetailsClick != null) {
+                    TextButton(onClick = onDetailsClick) {
+                        Text(text = stringResource(R.string.isoline_device_pulse_details))
+                    }
+                } else {
+                    Text(
+                        text = stringResource(R.string.isoline_device_pulse_details),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 ExpandedMetric(
                     label = R.string.isoline_device_pulse_processor,
                     value =
-                        stringResource(
-                            R.string.isoline_pulse_celsius,
-                            format.whole(data.cpuTemperatureC),
-                        ),
-                    progress = data.cpuTemperatureFraction,
+                        data?.cpuTemperatureC.text {
+                            stringResource(R.string.isoline_pulse_celsius, format.whole(it))
+                        },
+                    progress = data?.cpuTemperatureFraction ?: 0f,
                     secondary =
-                        stringResource(R.string.isoline_pulse_cpu_secondary, data.cpuLoadPercent),
+                        data?.cpuLoadPercent.text {
+                            stringResource(
+                                R.string.isoline_pulse_cpu_secondary,
+                                stringResource(R.string.isoline_pulse_percent, it.toString()),
+                            )
+                        },
                     modifier = Modifier.weight(1f),
                 )
                 ExpandedMetric(
                     label = R.string.isoline_device_pulse_battery,
                     value =
-                        stringResource(
-                            R.string.isoline_pulse_celsius,
-                            format.whole(data.batteryTemperatureC),
-                        ),
-                    progress = data.batteryTemperatureFraction,
+                        data?.batteryTemperatureC.text {
+                            stringResource(R.string.isoline_pulse_celsius, format.whole(it))
+                        },
+                    progress = data?.batteryTemperatureFraction ?: 0f,
                     secondary =
-                        stringResource(
-                            R.string.isoline_pulse_battery_secondary,
-                            data.batteryLevelPercent,
-                            format.signedOneDecimal(data.batteryCurrentA),
-                        ),
+                        if (data == null) {
+                            NO_DATA
+                        } else {
+                            stringResource(
+                                R.string.isoline_pulse_battery_secondary,
+                                data.batteryLevelPercent.text {
+                                    stringResource(R.string.isoline_pulse_percent, it.toString())
+                                },
+                                data.batteryCurrentA.text {
+                                    stringResource(
+                                        R.string.isoline_pulse_amperes,
+                                        format.signedOneDecimal(it),
+                                    )
+                                },
+                            )
+                        },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -159,26 +208,36 @@ fun ExpandedDevicePulse(
                 ExpandedMetric(
                     label = R.string.isoline_device_pulse_memory,
                     value =
-                        stringResource(
-                            R.string.isoline_pulse_gb,
-                            format.upToOneDecimal(data.memoryUsedGb),
-                        ),
-                    progress = data.memoryFraction,
+                        data?.memoryUsedGb.text {
+                            stringResource(R.string.isoline_pulse_gb, format.upToOneDecimal(it))
+                        },
+                    progress = data?.memoryFraction ?: 0f,
                     secondary =
-                        stringResource(
-                            R.string.isoline_pulse_memory_secondary,
+                        if (data == null) {
+                            NO_DATA
+                        } else {
                             stringResource(
-                                R.string.isoline_pulse_gb,
-                                format.upToOneDecimal(data.memoryTotalGb),
-                            ),
-                            format.upToOneDecimal(data.swapUsedGb),
-                        ),
+                                R.string.isoline_pulse_memory_secondary,
+                                data.memoryTotalGb.text {
+                                    stringResource(
+                                        R.string.isoline_pulse_gb,
+                                        format.upToOneDecimal(it),
+                                    )
+                                },
+                                data.swapUsedGb.text {
+                                    stringResource(
+                                        R.string.isoline_pulse_gb,
+                                        format.upToOneDecimal(it),
+                                    )
+                                },
+                            )
+                        },
                     modifier = Modifier.weight(1f),
                 )
                 ExpandedMetric(
                     label = R.string.isoline_device_pulse_frequency,
-                    value = format.twoDecimals(data.bigCoreFrequencyGhz),
-                    progress = data.frequencyFraction,
+                    value = data?.bigCoreFrequencyGhz.text { format.twoDecimals(it) },
+                    progress = data?.frequencyFraction ?: 0f,
                     secondary = stringResource(R.string.isoline_pulse_frequency_secondary),
                     modifier = Modifier.weight(1f),
                 )
