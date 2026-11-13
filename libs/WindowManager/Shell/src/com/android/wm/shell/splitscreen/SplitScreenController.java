@@ -458,8 +458,40 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
         mStageCoordinator.updateSurfaces(transaction);
     }
 
+    /**
+     * Isoline: no split screen in car mode - the car screen and its map own the display, and
+     * its recents carousel has no split. Every way into split screen goes through here.
+     */
+    private boolean blockedInCarMode(String what) {
+        return blockedInCarMode(what, null /* remoteTransition */);
+    }
+
+    /**
+     * As above; a refused launch that came with the caller's remote transition (Quickstep's
+     * split select) reports it consumed and aborted, as for a transition that did not happen,
+     * so the caller resets its state instead of waiting.
+     */
+    private boolean blockedInCarMode(String what, @Nullable RemoteTransition remoteTransition) {
+        if ((mContext.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_TYPE_MASK)
+                != android.content.res.Configuration.UI_MODE_TYPE_CAR) {
+            return false;
+        }
+        Slog.i(TAG, "Car mode: no split screen (" + what + ")");
+        if (remoteTransition != null) {
+            try {
+                remoteTransition.getRemoteTransition().onTransitionConsumed(
+                        new android.os.Binder(), true /* aborted */);
+            } catch (android.os.RemoteException e) {
+                Slog.w(TAG, "Car mode: cannot report the refused split launch", e);
+            }
+        }
+        return true;
+    }
+
     private boolean moveToStage(int taskId, @SplitPosition int stagePosition,
             WindowContainerTransaction wct) {
+        if (blockedInCarMode("moveToStage")) return false;
         final ActivityManager.RunningTaskInfo task = mTaskOrganizer.getRunningTaskInfo(taskId);
         if (task == null) {
             throw new IllegalArgumentException("Unknown taskId" + taskId);
@@ -649,6 +681,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
             @Nullable Bundle options2, @SplitPosition int splitPosition,
             @PersistentSnapPosition int snapPosition,
             @Nullable RemoteTransition remoteTransition, InstanceId instanceId) {
+        if (blockedInCarMode("startTasks", remoteTransition)) return;
         mStageCoordinator.startTasks(taskId1, options1, taskId2, options2, splitPosition,
                 snapPosition, remoteTransition, instanceId);
     }
@@ -665,6 +698,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
     public boolean requestEnterSplitSelect(ActivityManager.RunningTaskInfo taskInfo,
             int splitPosition, Rect taskBounds, boolean startRecents,
             @Nullable WindowContainerTransaction withRecentsWct) {
+        if (blockedInCarMode("requestEnterSplitSelect")) return false;
         if (!startRecents && withRecentsWct != null) {
             throw new IllegalArgumentException("Must be starting recents to include a wct");
         }
@@ -678,6 +712,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
      */
     public void startTask(int taskId, @SplitPosition int position, @Nullable Bundle options,
             @Nullable WindowContainerToken hideTaskToken) {
+        if (blockedInCarMode("startTask")) return;
         ProtoLog.v(ShellProtoLogGroup.WM_SHELL_DRAG_AND_DROP,
                 "Legacy startTask does not support hide task token");
         if (isTaskInSplitScreenForeground(taskId)) return;
@@ -732,6 +767,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
      */
     public void startTask(int taskId, @SplitPosition int position, @Nullable Bundle options,
             @Nullable WindowContainerToken hideTaskToken, @SplitIndex int index) {
+        if (blockedInCarMode("startTask")) return;
         mStageCoordinator.startTask(taskId, position, options, hideTaskToken, index);
     }
 
@@ -749,6 +785,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
     @Override
     public void startShortcut(String packageName, String shortcutId, @SplitPosition int position,
             @Nullable Bundle options, UserHandle user) {
+        if (blockedInCarMode("startShortcut")) return;
         if (options == null) options = new Bundle();
         final ActivityOptions activityOptions = ActivityOptions.fromBundle(options);
         final int userId = user.getIdentifier();
@@ -782,6 +819,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
             int taskId, @Nullable Bundle options2, @SplitPosition int splitPosition,
             @PersistentSnapPosition int snapPosition, @Nullable RemoteTransition remoteTransition,
             InstanceId instanceId) {
+        if (blockedInCarMode("startShortcutAndTask", remoteTransition)) return;
         if (options1 == null) options1 = new Bundle();
         final ActivityOptions activityOptions = ActivityOptions.fromBundle(options1);
         final String shortcutPackageName = shortcutInfo.getPackage();
@@ -836,6 +874,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
             @Nullable Bundle options1, int taskId, @Nullable Bundle options2,
             @SplitPosition int splitPosition, @PersistentSnapPosition int snapPosition,
             @Nullable RemoteTransition remoteTransition, InstanceId instanceId) {
+        if (blockedInCarMode("startIntentAndTask", remoteTransition)) return;
         Intent fillInIntent = null;
         if (mRecentTasksOptional.isEmpty()) {
             Log.w(TAG, splitFailureMessage("startIntentAndTask",
@@ -878,6 +917,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
             @Nullable Bundle options2, @SplitPosition int splitPosition,
             @PersistentSnapPosition int snapPosition, @Nullable RemoteTransition remoteTransition,
             InstanceId instanceId) {
+        if (blockedInCarMode("startIntents", remoteTransition)) return;
         Intent fillInIntent1 = null;
         Intent fillInIntent2 = null;
         final String packageName1 = ComponentUtils.getPackageName(pendingIntent1);
@@ -944,6 +984,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
             @SplitPosition int position, @Nullable Bundle options,
             @Nullable WindowContainerToken hideTaskToken, @Nullable WindowContainerTransaction wct,
             boolean forceLaunchNewTask, @SplitIndex int index, int displayId) {
+        if (blockedInCarMode("startIntent")) return;
         ProtoLog.v(ShellProtoLogGroup.WM_SHELL_SPLIT_SCREEN,
                 "startIntent(): intent=%s user=%d fillInIntent=%s position=%d", intent, userId1,
                 fillInIntent, position);
@@ -1429,7 +1470,8 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
                 @PersistentSnapPosition int snapPosition,
                 @Nullable RemoteTransition remoteTransition, InstanceId instanceId) {
             executeRemoteCallWithTaskPermission(mController, "startTasks",
-                    (controller) -> controller.mStageCoordinator.startTasks(taskId1, options1,
+                    // Isoline: through the controller, which refuses split in car mode.
+                    (controller) -> controller.startTasks(taskId1, options1,
                             taskId2, options2, splitPosition, snapPosition, remoteTransition,
                             instanceId));
         }

@@ -3340,6 +3340,14 @@ final class ActivityRecord extends WindowToken {
             return false;
         }
 
+        // Isoline: no picture-in-picture in car mode - a floating window would cover the car
+        // screen's map; apps that auto-enter PiP on Home just stop there.
+        if ((mAtmService.getGlobalConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK)
+                == Configuration.UI_MODE_TYPE_CAR) {
+            Slog.i(TAG, "Car mode: not entering picture-in-picture, caller = " + caller);
+            return false;
+        }
+
         // Check if activity is top activity of its task fragment - this prevents any trampolines
         // followed by enterPictureInPictureMode() calls by an activity from below in its stack.
         if (getTaskFragment() == null || getTaskFragment().getTopNonFinishingActivity() != this) {

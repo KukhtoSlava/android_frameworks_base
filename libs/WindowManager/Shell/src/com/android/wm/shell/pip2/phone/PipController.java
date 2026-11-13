@@ -422,6 +422,18 @@ public class PipController implements ConfigurationChangeListener,
     public void onConfigurationChanged(Configuration newConfiguration) {
         mPipDisplayLayoutState.onConfigurationChanged();
         mPipTouchHandler.onConfigurationChanged();
+        // Isoline: no picture-in-picture in car mode (system_server refuses new ones): a PiP
+        // window open when car mode starts would float over the car screen's map. Dismissed
+        // as by the user (swipe away); scheduleRemovePip does nothing when not in PiP. One
+        // still entering is dismissed once it has entered (onPipTransitionStateChanged).
+        if (isCarMode(newConfiguration) && mPipTransitionState.isInPip()) {
+            Log.i(TAG, "Car mode: dismissing picture-in-picture");
+            mPipScheduler.scheduleRemovePip(true /* withFadeout */);
+        }
+    }
+
+    private static boolean isCarMode(Configuration config) {
+        return (config.uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_CAR;
     }
 
     @Override
@@ -731,6 +743,12 @@ public class PipController implements ConfigurationChangeListener,
                 mPipTransitionState.setSwipePipToHomeState(overlay, appBounds);
                 break;
             case PipTransitionState.ENTERED_PIP:
+                // Isoline: car mode began while this PiP was entering (see
+                // onConfigurationChanged).
+                if (isCarMode(mContext.getResources().getConfiguration())) {
+                    Log.i(TAG, "Car mode: dismissing picture-in-picture that just entered");
+                    mPipScheduler.scheduleRemovePip(true /* withFadeout */);
+                }
                 final TaskInfo taskInfo = mPipTransitionState.getPipTaskInfo();
                 if (taskInfo != null && taskInfo.topActivity != null) {
                     mPipAppOpsListener.onActivityPinned(taskInfo.topActivity.getPackageName());
