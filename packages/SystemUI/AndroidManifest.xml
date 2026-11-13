@@ -25,6 +25,14 @@
     <!-- Isoline: receive live device-monitor samples while the shade is listening. -->
     <uses-permission android:name="org.isoline.monitor.permission.ACCESS_MONITOR" />
 
+    <!-- Isoline car mode: binding CarMapService, which embeds the navigator's task in the
+         car screen. Signature: only the platform-signed car mode app holds it. -->
+    <permission android:name="org.isoline.permission.CAR_MAP"
+        android:protectionLevel="signature" />
+    <!-- Isoline car mode: CarMapService brings the car screen up for an external launch of
+         the map (declared by the car mode app). -->
+    <uses-permission android:name="org.isoline.permission.CAR_HOME" />
+
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Used to read wallpaper -->
@@ -463,6 +471,15 @@
         <service android:name="SystemUIService"
             android:exported="true"
         />
+        <!-- Isoline car mode: remote TaskView for the car screen app. The navigator's task
+             belongs to SystemUI, the surface to the car screen. -->
+        <service android:name=".isoline.carmap.CarMapService"
+            android:exported="true"
+            android:permission="org.isoline.permission.CAR_MAP">
+            <intent-filter>
+                <action android:name="org.isoline.carmode.CAR_MAP" />
+            </intent-filter>
+        </service>
         <service android:name=".wallet.controller.WalletContextualLocationsService"
             android:exported="true"
             />

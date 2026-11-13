@@ -407,6 +407,17 @@ public class TaskViewTransitions implements Transitions.TransitionHandler, TaskV
     @Override
     public void removeTaskView(@NonNull TaskViewTaskController taskView,
             @Nullable WindowContainerToken taskToken) {
+        removeTaskView(taskView, taskToken, true /* killProcess */);
+    }
+
+    /**
+     * Isoline: like {@link #removeTaskView(TaskViewTaskController, WindowContainerToken)},
+     * optionally without killing the task's process. Car mode removes the navigator's task
+     * when it replaces it and may start the same app right after: with the process being
+     * killed, that start lands in the dying process and is dropped ("starting-proc-removed").
+     */
+    public void removeTaskView(@NonNull TaskViewTaskController taskView,
+            @Nullable WindowContainerToken taskToken, boolean killProcess) {
         final WindowContainerToken token = taskToken != null ? taskToken : taskView.getTaskToken();
         if (token == null) {
             ProtoLog.d(WM_SHELL_BUBBLES_NOISY, "Transitions.removeTaskView(): taskView=%d no token",
@@ -418,11 +429,45 @@ public class TaskViewTransitions implements Transitions.TransitionHandler, TaskV
         ProtoLog.d(WM_SHELL_BUBBLES_NOISY, "Transitions.removeTaskView(): taskView=%d",
                 taskView.hashCode());
         final WindowContainerTransaction wct = new WindowContainerTransaction();
-        wct.removeTask(token);
+        wct.removeTask(token, true /* removeFromRecents */, killProcess);
         updateVisibilityState(taskView, false /* visible */);
         mShellExecutor.execute(() -> {
             mPending.add(new PendingTransition(TRANSIT_CLOSE, wct, taskView, null /* cookie */));
             startNextTransition();
+        });
+    }
+
+    /**
+     * Isoline: moves the task out of {@code taskView} as a regular task, applying {@code wct}
+     * (e.g. back to fullscreen) in a transition this handler does not claim. Shell thread.
+     *
+     * <p>Ordered after the TaskView's transitions that already started: their finish
+     * transactions put the leash under the TaskView's surface and are applied before this
+     * transition plays; WM puts the task's surface back into the display hierarchy when this
+     * one finishes. The TaskView's transitions not started yet are dropped. Right before the
+     * transition starts, the controller is unregistered and stops listening to the task, so
+     * neither this handler nor the controller claims it any more; {@code onDetached} then runs
+     * on the shell thread (the caller releases the controller there).
+     */
+    public void detachTaskView(@NonNull TaskViewTaskController taskView,
+            @NonNull WindowContainerTransaction wct, @Nullable Runnable onDetached) {
+        for (int i = mPending.size() - 1; i >= 0; --i) {
+            final PendingTransition p = mPending.get(i);
+            if (p.mTaskView == taskView && p.mClaimed == null && p.mExternalTransition == null) {
+                mPending.remove(i);
+            }
+        }
+        enqueueExternal(taskView, () -> {
+            unregisterTaskView(taskView);
+            taskView.getTaskOrganizer().removeListener(taskView);
+            final IBinder transition = mTransitions.startTransition(TRANSIT_CHANGE, wct, null);
+            // Not animated here: the queue moves on once it is started (Transitions plays it
+            // in order with the ones started after it).
+            mShellExecutor.execute(() -> {
+                onExternalDone(transition);
+                if (onDetached != null) onDetached.run();
+            });
+            return transition;
         });
     }
 

@@ -78,6 +78,7 @@ import com.android.systemui.growth.dagger.GrowthModule;
 import com.android.systemui.haptics.msdl.dagger.MSDLModule;
 import com.android.systemui.inputdevice.InputDeviceModule;
 import com.android.systemui.inputmethod.InputMethodModule;
+import com.android.systemui.isoline.carmap.CarMapModule;
 import com.android.systemui.keyboard.KeyboardModule;
 import com.android.systemui.keyevent.data.repository.KeyEventRepositoryModule;
 import com.android.systemui.keyguard.data.quickaffordance.KeyguardDataQuickAffordanceModule;
@@ -253,6 +254,8 @@ import javax.inject.Named;
         GrowthModule.class,
         InputMethodModule.class,
         KeyEventRepositoryModule.class,
+        // Isoline: car mode map service.
+        CarMapModule.class,
         KeyboardModule.class,
         KeyguardDataQuickAffordanceModule.class,
         LetterboxModule.class,
