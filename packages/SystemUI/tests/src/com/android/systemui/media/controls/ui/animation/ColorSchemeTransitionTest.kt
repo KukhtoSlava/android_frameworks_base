@@ -161,7 +161,8 @@ class ColorSchemeTransitionTest : SysuiTestCase() {
     fun testColorSchemeTransition_update() {
         colorSchemeTransition.updateColorScheme(colorScheme)
         verify(mockAnimatingTransition, times(4)).updateColorScheme(colorScheme)
-        verify(gutsViewHolder).setColors(colorScheme)
+        // Isoline: the guts take the theme's colors, not the scheme's.
+        verify(gutsViewHolder).setThemeColors(anyInt(), anyInt())
         verify(multiRippleController).updateColor(anyInt())
         verify(turbulenceNoiseController).updateNoiseColor(anyInt())
     }

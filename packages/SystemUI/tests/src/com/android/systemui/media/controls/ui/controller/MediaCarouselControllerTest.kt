@@ -595,7 +595,9 @@ class MediaCarouselControllerTest : SysuiTestCase() {
 
         verify(pageIndicator).tintList =
             ColorStateList.valueOf(context.getColor(R.color.media_paging_indicator))
-        verify(pageIndicator, times(2)).setNumPages(any())
+        // Isoline: players are recreated (theme colors), the page indicator is updated on
+        // removal and addition.
+        verify(pageIndicator, times(4)).setNumPages(any())
     }
 
     @Test
@@ -614,7 +616,8 @@ class MediaCarouselControllerTest : SysuiTestCase() {
 
         verify(pageIndicator).tintList =
             ColorStateList.valueOf(context.getColor(R.color.media_paging_indicator))
-        verify(pageIndicator, times(2)).setNumPages(any())
+        // Isoline: players are recreated (theme colors), see testOnUiModeChanged.
+        verify(pageIndicator, times(4)).setNumPages(any())
     }
 
     @Test

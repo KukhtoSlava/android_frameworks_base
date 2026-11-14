@@ -257,7 +257,9 @@ constructor(
             }
 
             override fun onThemeChanged() {
-                updatePlayers(recreateMedia = false)
+                // Isoline: the players take the theme's colors, read when a player is
+                // created (a palette change keeps the night mode): recreate them.
+                updatePlayers(recreateMedia = true)
                 inflateSettingsButton()
             }
 
@@ -267,7 +269,9 @@ constructor(
             }
 
             override fun onUiModeChanged() {
-                updatePlayers(recreateMedia = false)
+                // Isoline: the players take the theme's colors (light / dark), read when a
+                // player is created: recreate them when the night mode changes.
+                updatePlayers(recreateMedia = true)
                 inflateSettingsButton()
             }
 

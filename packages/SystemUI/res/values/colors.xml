@@ -204,7 +204,14 @@
     <!-- media -->
     <color name="media_seamless_border">?android:attr/colorAccent</color>
     <color name="media_paging_indicator">@color/material_dynamic_neutral_variant80</color>
-    <color name="media_on_background">#FFFFFF</color>
+    <!-- Isoline: the media player in the shade and on the lockscreen takes the theme's card
+         colors (as the Device pulse card) instead of a dark card tinted by the app's icon or
+         artwork. Dark theme: values-night. -->
+    <color name="media_on_background">@android:color/system_on_surface_light</color>
+    <color name="isoline_media_background">@android:color/system_surface_container_light</color>
+    <color name="isoline_media_primary">@android:color/system_primary_light</color>
+    <color name="isoline_media_on_primary">@android:color/system_on_primary_light</color>
+    <color name="isoline_media_outline">@android:color/system_outline_light</color>
     <color name="media_outlined_button_background">#4D000000</color> <!-- 30% -->
 
     <!-- media output dialog-->

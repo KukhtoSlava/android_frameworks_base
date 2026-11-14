@@ -78,6 +78,13 @@
     <!-- Media -->
     <color name="media_divider">#85ffffff</color>
 
+    <!-- Isoline: media player in the theme's card colors, dark theme (see values). -->
+    <color name="media_on_background">@android:color/system_on_surface_dark</color>
+    <color name="isoline_media_background">@android:color/system_surface_container_dark</color>
+    <color name="isoline_media_primary">@android:color/system_primary_dark</color>
+    <color name="isoline_media_on_primary">@android:color/system_on_primary_dark</color>
+    <color name="isoline_media_outline">@android:color/system_outline_dark</color>
+
     <!-- media output dialog-->
     <color name="media_dialog_primary">@android:color/system_primary_dark</color>
     <color name="media_dialog_on_primary">@android:color/system_on_primary_dark</color>

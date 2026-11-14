@@ -94,7 +94,6 @@ import com.android.systemui.media.controls.shared.model.SuggestedMediaDeviceData
 import com.android.systemui.media.controls.shared.model.SuggestionData;
 import com.android.systemui.media.controls.ui.animation.AnimationBindHandler;
 import com.android.systemui.media.controls.ui.animation.ColorSchemeTransition;
-import com.android.systemui.media.controls.ui.animation.MediaColorSchemesKt;
 import com.android.systemui.media.controls.ui.animation.MetadataAnimationHandler;
 import com.android.systemui.media.controls.ui.binder.SeekBarObserver;
 import com.android.systemui.media.controls.ui.view.GutsViewHolder;
@@ -864,6 +863,9 @@ public class MediaControlPanel {
         mMediaViewHolder.getPlayer().setContentDescription(contentDescription);
     }
 
+    // Isoline: the scheme of the artwork (or app icon) bound last, see bindArtworkAndColors.
+    private ColorScheme mBoundArtworkScheme;
+
     private void bindArtworkAndColors(MediaData data, String key, boolean updateBackground) {
         final int traceCookie = data.hashCode();
         final String traceName = "MediaControlPanel#bindArtworkAndColors<" + key + ">";
@@ -919,6 +921,17 @@ public class MediaControlPanel {
                 // Transition Colors to current color scheme
                 boolean colorSchemeChanged;
                 colorSchemeChanged = mColorSchemeTransition.updateColorScheme(colorScheme);
+                // Isoline: the player's colors are the theme's and no longer change with the
+                // artwork, so a new artwork is told by its own scheme (with the same metadata
+                // only the artwork may change).
+                boolean sameArtworkScheme = colorScheme == null
+                        ? mBoundArtworkScheme == null
+                        : mBoundArtworkScheme != null
+                                && colorScheme.hasSameProperties(mBoundArtworkScheme);
+                if (!sameArtworkScheme) {
+                    colorSchemeChanged = true;
+                }
+                mBoundArtworkScheme = colorScheme;
 
                 // Bind the album view to the artwork or a transition drawable
                 ImageView albumView = mMediaViewHolder.getAlbumView();
@@ -963,7 +976,9 @@ public class MediaControlPanel {
                     } catch (PackageManager.NameNotFoundException e) {
                         Log.w(TAG, "Cannot find icon for package " + data.getPackageName(), e);
                         appIconView.setImageResource(R.drawable.ic_music_note);
-                        appIconView.setColorFilter(Color.WHITE);
+                        // Isoline: the player is light in the light theme, white is lost.
+                        appIconView.setColorFilter(
+                                mContext.getColor(R.color.media_on_background));
                     }
                 }
                 Trace.endAsyncSection(traceName, traceCookie);
@@ -1014,7 +1029,8 @@ public class MediaControlPanel {
 
     private LayerDrawable setupGradientColorOnDrawable(Drawable albumArt, GradientDrawable gradient,
             ColorScheme mutableColorScheme, float startAlpha, float endAlpha) {
-        int color = MediaColorSchemesKt.backgroundFromScheme(mutableColorScheme);
+        // Isoline: the artwork fades into the theme's card color (the player's background).
+        int color = mContext.getColor(R.color.isoline_media_background);
         gradient.setColors(new int[]{
                 ColorUtilKt.getColorWithAlpha(color, startAlpha),
                 ColorUtilKt.getColorWithAlpha(color, endAlpha),

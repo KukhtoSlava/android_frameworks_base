@@ -26,6 +26,7 @@ import android.graphics.drawable.RippleDrawable
 import com.android.internal.R
 import com.android.internal.annotations.VisibleForTesting
 import com.android.systemui.Flags.enableSuggestedDeviceUi
+import com.android.systemui.media.controls.ui.drawable.LightSourceDrawable
 import com.android.systemui.media.controls.ui.view.MediaViewHolder
 import com.android.systemui.monet.ColorScheme
 import com.android.systemui.surfaceeffects.view.loadingeffect.LoadingEffect
@@ -126,20 +127,25 @@ internal constructor(
             com.android.systemui.res.R.dimen.qs_media_button_stroke_width
         )
 
-    // Defaults may be briefly visible before loading a new player's colors
-    private val backgroundDefault = context.getColor(R.color.system_on_surface_light)
-    private val primaryDefault = context.getColor(R.color.system_primary_dark)
-    private val onPrimaryDefault = context.getColor(R.color.system_on_primary_dark)
-    private val outlineDefault = context.getColor(R.color.system_outline_dark)
+    // Isoline: the player takes the theme's card colors, not the colors of the app's icon or
+    // artwork (the scheme): the "defaults" are the only colors, whatever scheme comes in.
+    private val backgroundDefault =
+        context.getColor(com.android.systemui.res.R.color.isoline_media_background)
+    private val primaryDefault =
+        context.getColor(com.android.systemui.res.R.color.isoline_media_primary)
+    private val onPrimaryDefault =
+        context.getColor(com.android.systemui.res.R.color.isoline_media_on_primary)
+    private val outlineDefault =
+        context.getColor(com.android.systemui.res.R.color.isoline_media_outline)
 
     private val backgroundColor: AnimatingColorTransition by lazy {
-        animatingColorTransitionFactory(backgroundDefault, ::backgroundFromScheme) { color ->
+        animatingColorTransitionFactory(backgroundDefault, { backgroundDefault }) { color ->
             mediaViewHolder.albumView.backgroundTintList = ColorStateList.valueOf(color)
         }
     }
 
     private val primaryColor: AnimatingColorTransition by lazy {
-        animatingColorTransitionFactory(primaryDefault, ::primaryFromScheme) { primaryColor ->
+        animatingColorTransitionFactory(primaryDefault, { primaryDefault }) { primaryColor ->
             val primaryColorList = ColorStateList.valueOf(primaryColor)
             mediaViewHolder.actionPlayPause.backgroundTintList = primaryColorList
             mediaViewHolder.seamlessButton.backgroundTintList = primaryColorList
@@ -152,7 +158,7 @@ internal constructor(
     }
 
     private val onPrimaryColor: AnimatingColorTransition by lazy {
-        animatingColorTransitionFactory(onPrimaryDefault, ::onPrimaryFromScheme) { onPrimaryColor ->
+        animatingColorTransitionFactory(onPrimaryDefault, { onPrimaryDefault }) { onPrimaryColor ->
             val onPrimaryColorList = ColorStateList.valueOf(onPrimaryColor)
             mediaViewHolder.actionPlayPause.imageTintList = onPrimaryColorList
             mediaViewHolder.seamlessText.setTextColor(onPrimaryColor)
@@ -161,7 +167,7 @@ internal constructor(
     }
 
     private val outlineColor: AnimatingColorTransition by lazy {
-        animatingColorTransitionFactory(outlineDefault, ::outlineFromScheme) { outlineColor ->
+        animatingColorTransitionFactory(outlineDefault, { outlineDefault }) { outlineColor ->
             if (enableSuggestedDeviceUi()) {
                 (mediaViewHolder.deviceSuggestionButton.background as? RippleDrawable)?.let {
                     val shape = it.findDrawableByLayerId(R.id.background)
@@ -170,6 +176,20 @@ internal constructor(
                     }
                 }
             }
+        }
+    }
+
+    // Isoline: the press highlight's color, see updateColorScheme.
+    private val highlightColor =
+        context.getColor(com.android.systemui.res.R.color.media_on_background)
+
+    // Nullable: a mocked view holder (tests) has no views.
+    private fun setLightSourceHighlight(view: android.view.View?, color: Int) {
+        if (view == null) return
+        (view.background as? LightSourceDrawable)?.highlightColor = color
+        (view.foreground as? LightSourceDrawable)?.highlightColor = color
+        if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) setLightSourceHighlight(view.getChildAt(i), color)
         }
     }
 
@@ -205,7 +225,11 @@ internal constructor(
             loadingEffect?.updateColor(it)
         }
         mediaViewHolder.gutsViewHolder.setTextColor(getGutsTextColor())
-        colorScheme?.let { mediaViewHolder.gutsViewHolder.setColors(it) }
+        // Isoline: the long-press menu in the theme's colors too.
+        mediaViewHolder.gutsViewHolder.setThemeColors(primaryDefault, onPrimaryDefault)
+        // Isoline: the press highlight of the buttons is white by default (made for the dark
+        // player); on the light card it would not show: the theme's text color.
+        setLightSourceHighlight(mediaViewHolder.player, highlightColor)
         return anyChanged
     }
 }

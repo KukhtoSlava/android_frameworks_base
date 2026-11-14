@@ -59,6 +59,18 @@ class GutsViewHolder(itemView: View) {
 
         isDismissible = dismissible
         colorScheme?.let { setColors(it) }
+        themeColors?.let { (primary, onPrimary) -> setThemeColors(primary, onPrimary) }
+    }
+
+    // Isoline: the theme's colors, set instead of a scheme (ColorSchemeTransition).
+    private var themeColors: Pair<Int, Int>? = null
+
+    /** Isoline: sets the guts' button colors to the theme's [primary] / [onPrimary]. */
+    fun setThemeColors(primary: Int, onPrimary: Int) {
+        themeColors = primary to onPrimary
+        textColorFixed?.let { setTextColor(it) }
+        setPrimaryColor(primary)
+        setOnPrimaryColor(onPrimary)
     }
 
     /** Sets the right colors on all the guts views based on the given [ColorScheme]. */
