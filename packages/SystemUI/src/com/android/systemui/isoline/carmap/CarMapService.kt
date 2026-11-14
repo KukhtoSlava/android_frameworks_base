@@ -62,9 +62,8 @@ import org.isoline.carmode.ICarMapSession
  * window here: only its [com.android.wm.shell.taskview.TaskViewTaskController] is used,
  * like RemoteCarTaskViewServerImpl in CarSystemUI.
  *
- * Built from the TaskView lab (vendor/isoline/experiments/taskviewlab); the reasons for
- * every mechanism below are in vendor/isoline/docs/car-mode-taskview.md (sections 4,
- * 5.2, 5.7). One session at a time; bound with org.isoline.permission.CAR_MAP.
+ * Built from an earlier TaskView experiment. One session at a time; bound with
+ * org.isoline.permission.CAR_MAP.
  */
 class CarMapService
 @Inject
@@ -251,10 +250,10 @@ constructor(
         }
 
         /**
-         * External launches of the embedded app (plan v1.3, section 7, step 2). A launcher icon,
-         * notification or deep link that targets the existing task brings it to front, but
-         * the task is drawn inside the host's SurfaceView: with the host stopped it stays
-         * invisible ("nothing happened"). Bring the host up instead (it raises the task in
+         * External launches of the embedded app. A launcher icon, notification or deep link
+         * that targets the existing task brings it to front, but the task is drawn inside
+         * the host's SurfaceView: with the host stopped it stays invisible ("nothing
+         * happened"). Bring the host up instead (it raises the task in
          * onResume) and ask it to expand the map. Called on the main thread.
          */
         private val taskStackListener =
@@ -422,8 +421,8 @@ constructor(
         }
 
         /**
-         * Trampolines (plan v1.3, section 7, "a new task"): many launcher activities (Files'
-         * LauncherActivity, splash screens) start the real activity in a NEW task and finish.
+         * Trampolines ("a new task"): many launcher activities (Files' LauncherActivity,
+         * splash screens) start the real activity in a NEW task and finish.
          * The TaskView task vanishes and the app runs fullscreen outside the slot. If, shortly
          * after a start, a task of the same package comes to front outside the TaskView, move
          * it into the TaskView: multi-window, slot bounds, leash under the client surface,
@@ -432,7 +431,7 @@ constructor(
         private fun maybeAdoptEscapedTask(info: RunningTaskInfo) {
             val pkg = adoptPackage ?: return
             if (released || SystemClock.uptimeMillis() > adoptUntil) return
-            if (packageOf(info) != pkg) return
+            if (packageOf(info) != pkg || info.userId != UserHandle.myUserId()) return
             if (info.windowingMode == WindowConfiguration.WINDOWING_MODE_MULTI_WINDOW) return
             if (task?.taskId == info.taskId) return
             if (slotRejection(info, pkg) != null) return
@@ -831,13 +830,19 @@ constructor(
                     } else {
                         if (blocked) Log.i(TAG, "start: $pkg runs outside with another app " +
                             "on top, starting a new task")
-                        launch(g, pkg, launchBounds, multipleTask || blocked)
+                        launch(g, seq, pkg, launchBounds, multipleTask || blocked)
                     }
                 }
             }
         }
 
-        private fun launch(g: Gen, pkg: String, launchBounds: Rect?, multipleTask: Boolean) {
+        private fun launch(
+            g: Gen,
+            seq: Int,
+            pkg: String,
+            launchBounds: Rect?,
+            multipleTask: Boolean,
+        ) {
             val launch = packageManager.getLaunchIntentForPackage(pkg)
             if (launch == null) {
                 Log.w(TAG, "start: no launch activity in $pkg")
@@ -851,6 +856,14 @@ constructor(
             // launch's FLAG_ACTIVITY_MULTIPLE_TASK (or its absence). A random identifier is
             // part of the identity (Intent.filterEquals) and nothing else.
             launch.setIdentifier(java.util.UUID.randomUUID().toString())
+            if (testLoseLaunch()) {
+                // Test hook: a launch that brings no task and that the watch takes as given
+                // up on by Shell, as when the task went to another TaskView's launch (an
+                // activity that does not exist: the start fails, nothing lands).
+                Log.i(TAG, "test: losing the launch of $pkg")
+                launch.component = ComponentName(pkg, "$pkg.IsolineCarMapLostLaunch")
+                g.testLost = true
+            }
             val intent =
                 PendingIntent.getActivity(
                     this@CarMapService, 0, launch,
@@ -873,6 +886,77 @@ constructor(
                 ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
             )
             g.tv.startActivity(intent, null, options, launchBounds ?: Rect(bounds))
+            val adoptDeadline = adoptUntil
+            onShell(g.tv) { watchLaunch(g, seq, pkg, launchBounds, multipleTask, adoptDeadline) }
+        }
+
+        // Server retries of a lost launch left until a task appears (see watchLaunch).
+        private var lostLaunchRetries = LOST_LAUNCH_RETRIES
+
+        /**
+         * Shell thread. Follows a launch of this session until its task appears. A launch
+         * can get lost: Shell gives up on it (not found) and no task comes — e.g. a
+         * single-task navigator whose task was being created by a launch of a released
+         * session lands there (that session's retired TaskView removes it), so this one's
+         * cookie never matches. Nothing else would start it again until the client's next
+         * start, and the slot stays empty. Once the launch's adoption window is over (a
+         * trampoline's real task escapes and is adopted instead), it is started again
+         * once in a fresh TaskView.
+         */
+        private fun watchLaunch(
+            g: Gen,
+            seq: Int,
+            pkg: String,
+            launchBounds: Rect?,
+            multipleTask: Boolean,
+            adoptDeadline: Long,
+        ) {
+            if (g.retired || g.tv.taskInfo != null || !g.launchPending) return
+            if (!launchGivenUp(g)) {
+                shellExecutor(g.tv).executeDelayed({
+                    watchLaunch(g, seq, pkg, launchBounds, multipleTask, adoptDeadline)
+                }, releasePollMs())
+                return
+            }
+            // After the adoption window (adoption still runs at its last instant).
+            val wait = (adoptDeadline + 1 - SystemClock.uptimeMillis()).coerceAtLeast(0L)
+            Log.i(TAG, "TaskView ${g.id}: launch of $pkg not found, deciding in $wait ms")
+            mainHandler.postDelayed({
+                retryLostLaunch(g, seq, pkg, launchBounds, multipleTask)
+            }, wait)
+        }
+
+        // Main thread. See watchLaunch.
+        private fun retryLostLaunch(
+            g: Gen,
+            seq: Int,
+            pkg: String,
+            launchBounds: Rect?,
+            multipleTask: Boolean,
+        ) {
+            // Still this session's current launch (no newer start, no removeTask, no
+            // release), still nothing in the slot (launchPending: a task that appeared on the
+            // shell thread may not have reached main yet), nothing waiting or being adopted.
+            if (!isCurrent(g) || seq != startSeq || !g.launchPending || task != null ||
+                startAfterRemoval != null || adoptingTask != -1) {
+                Log.i(TAG, "TaskView ${g.id}: lost launch of $pkg not retried (current=" +
+                    "${isCurrent(g)} latest=${seq == startSeq} pending=${g.launchPending} " +
+                    "task=${task?.taskId} queued=${startAfterRemoval != null} " +
+                    "adopting=$adoptingTask)")
+                return
+            }
+            if (lostLaunchRetries <= 0) {
+                Log.w(TAG, "TaskView ${g.id}: launch of $pkg lost again, not retrying")
+                return
+            }
+            lostLaunchRetries--
+            Log.i(TAG, "TaskView ${g.id}: launch of $pkg lost (not found, no task), " +
+                "starting it again in a fresh TaskView")
+            // The effective flag of the lost launch (a blocked loose task forced a new one).
+            startAfterRemoval = { startActivity(pkg, launchBounds, multipleTask) }
+            gen = null
+            retire(g, "launch lost")
+            newTaskView()
         }
 
         // TaskViewTransitions.removeTaskView updates its repository and visibility state on
@@ -1108,7 +1192,7 @@ constructor(
                     g.requestRemove()
                     return
                 }
-                g.launchPending && !taskNotFound(tv) -> {
+                g.launchPending && !launchGivenUp(g) -> {
                     if (!g.waitLogged) {
                         g.waitLogged = true
                         Log.i(TAG, "TaskView ${g.id}: launch in flight, removing its task " +
@@ -1122,6 +1206,9 @@ constructor(
 
         // Shell thread. TaskViewTransitions marks a launch whose task never showed up (a
         // trampoline that finished inside the launch transition) with setTaskNotFound.
+        // Shell thread. Shell gave up on g's launch (or the test hook says so).
+        private fun launchGivenUp(g: Gen): Boolean = g.testLost || taskNotFound(g.tv)
+
         private fun taskNotFound(tv: TaskView): Boolean =
             runCatching {
                 val f = tv.controller.javaClass.getDeclaredField("mTaskNotFound")
@@ -1170,6 +1257,7 @@ constructor(
         private fun onGenTaskAppeared(g: Gen, info: RunningTaskInfo) {
             if (!isCurrent(g)) return
             task = info
+            lostLaunchRetries = LOST_LAUNCH_RETRIES
             maxSeenTaskId = maxOf(maxSeenTaskId, info.taskId)
             if (adoptingTask == info.taskId) adoptingTask = -1
             checkedPackages = null
@@ -1197,7 +1285,7 @@ constructor(
         private fun awaitLaunch(g: Gen) {
             if (g.retired) return
             if (g.tv.taskInfo != null || !g.launchPending) return
-            if (!taskNotFound(g.tv)) {
+            if (!launchGivenUp(g)) {
                 shellExecutor(g.tv).executeDelayed({ awaitLaunch(g) }, releasePollMs())
                 return
             }
@@ -1224,7 +1312,7 @@ constructor(
         private var checkedPackages: List<String?>? = null
 
         /**
-         * Only the slot's navigator stays in the slot (step 14): the task's base activity
+         * Only the slot's navigator stays in the slot: the task's base activity
          * must be the navigator the client started (slotPackage), and on top of it only that
          * navigator or a system screen (permission request, chooser, account picker) may be.
          * Anything else (a link the navigator opened in its own task, even into another
@@ -1375,6 +1463,8 @@ constructor(
             @Volatile var ejected = false
             // A launch or adoption was handed to Shell and its task has not appeared yet.
             @Volatile var launchPending = false
+            // Test hook (PROP_LOSE_LAUNCH): this TaskView's launch is taken as lost.
+            @Volatile var testLost = false
             // Main thread: the controller was released.
             private var controllerReleased = false
             // Read on the shell thread: after the release, a late task is removed directly.
@@ -1544,6 +1634,15 @@ constructor(
         }
     }
 
+    // Test hook (see PROP_LOSE_LAUNCH): true once per new value of the property.
+    private fun testLoseLaunch(): Boolean {
+        if (android.os.Build.TYPE == "user") return false
+        val token = android.os.SystemProperties.get(PROP_LOSE_LAUNCH, "")
+        if (token.isEmpty() || token == lostLaunchToken) return false
+        lostLaunchToken = token
+        return true
+    }
+
     // Test deny list (see PROP_DENY); always empty on user builds.
     private fun testDeny(): String =
         if (android.os.Build.TYPE == "user") "" else android.os.SystemProperties.get(PROP_DENY, "")
@@ -1632,6 +1731,8 @@ constructor(
         const val ADOPT_ATTEMPTS = 200
         // Adoption: how long the handed-over task may take to appear in the TaskView.
         const val ADOPT_APPEAR_TIMEOUT_MS = 5000L
+        // A lost launch (see watchLaunch) is started again this often until a task appears.
+        const val LOST_LAUNCH_RETRIES = 1
         // How often a retired TaskView with a launch in flight is checked again.
         const val RELEASE_POLL_MS = 250L
         // Test hook for that interval (debug builds; 0 = as often as allowed).
@@ -1657,14 +1758,23 @@ constructor(
         // Test hook (userdebug/eng only): comma-separated packages that are never navigators,
         // even with any_app (tests of the slot policy).
         const val PROP_DENY = "debug.isoline.carmap.deny"
+        // Test hook (userdebug/eng only): every new value makes the next launch get lost
+        // (Shell finds no task for it), to test the retry of a lost launch (watchLaunch).
+        const val PROP_LOSE_LAUNCH = "debug.isoline.carmap.lose_launch"
+        // Last value of PROP_LOSE_LAUNCH acted on (process-wide: one shot per value); a
+        // value left from before SystemUI started is not acted on.
+        @Volatile var lostLaunchToken: String =
+            android.os.SystemProperties.get(PROP_LOSE_LAUNCH, "")
 
         fun packageOf(info: RunningTaskInfo): String? =
             info.baseActivity?.packageName ?: info.topActivity?.packageName
 
         // A standard task of pkg that is not in a TaskView (fullscreen or freeform).
         // Pure function of its arguments: safe on any thread.
+        // The same app in another user (a work profile) is another app: the slot only takes
+        // the user the launches are made for (this process's).
         fun isLooseTaskOf(info: RunningTaskInfo, pkg: String, embeddedId: Int?): Boolean =
-            packageOf(info) == pkg &&
+            packageOf(info) == pkg && info.userId == UserHandle.myUserId() &&
                 info.activityType == WindowConfiguration.ACTIVITY_TYPE_STANDARD &&
                 info.windowingMode != WindowConfiguration.WINDOWING_MODE_MULTI_WINDOW &&
                 info.taskId != embeddedId
