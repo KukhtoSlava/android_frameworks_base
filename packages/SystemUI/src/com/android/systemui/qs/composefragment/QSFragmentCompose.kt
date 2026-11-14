@@ -1463,6 +1463,14 @@ private fun ContentScope.MediaObject(
                 modifier = modifier,
                 factory = {
                     mediaHost.hostView.apply {
+                        // Isoline: one host view per location, but a new AndroidView can be
+                        // created for it while the old one still holds it: switching between
+                        // media in a row and below the tiles (rotation, e.g. a landscape car
+                        // screen under the portrait lockscreen) disposes the old AndroidView
+                        // only after the new one's factory has run, and addView threw "child
+                        // already has a parent". Detach it first, as KeyguardMediaController
+                        // does for the same view.
+                        (parent as? ViewGroup)?.removeView(this)
                         layoutParams =
                             FrameLayout.LayoutParams(
                                 FrameLayout.LayoutParams.MATCH_PARENT,
