@@ -154,6 +154,7 @@ import com.android.systemui.shade.GlanceableHubContainerController;
 import com.android.systemui.shade.NotificationShadeWindowView;
 import com.android.systemui.shade.NotificationShadeWindowViewController;
 import com.android.systemui.shade.QuickSettingsController;
+import com.android.systemui.shade.ShadeDisplayAware;
 import com.android.systemui.shade.ShadeController;
 import com.android.systemui.shade.ShadeExpansionChangeEvent;
 import com.android.systemui.shade.ShadeExpansionListener;
@@ -613,9 +614,13 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces {
             QuickAccessWalletController walletController,
             WindowManager windowManager,
             WindowManagerProvider windowManagerProvider,
-            SessionTracker sessionTracker
+            SessionTracker sessionTracker,
+            @ShadeDisplayAware Context shadeContext,
+            @ShadeDisplayAware Lazy<ConfigurationController> shadeConfigurationControllerLazy
     ) {
         mContext = context;
+        mShadeContext = shadeContext;
+        mShadeConfigurationControllerLazy = shadeConfigurationControllerLazy;
         mNotificationsController = notificationsController;
         mFragmentService = fragmentService;
         mLightBarController = lightBarController;
@@ -1958,9 +1963,21 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces {
         final boolean lockDarkText = mColorExtractor.getNeutralColors().supportsDarkText();
         final int themeResId = lockDarkText ? R.style.Theme_SystemUI_LightWallpaper
                 : R.style.Theme_SystemUI;
-        if (mContext.getThemeResId() != themeResId) {
+        // Both contexts are themed before either controller dispatches, and each controller
+        // is notified only when its context changed.
+        final boolean appThemeChanged = mContext.getThemeResId() != themeResId;
+        final boolean shadeThemeChanged = mShadeContext.getThemeResId() != themeResId;
+        if (appThemeChanged) {
             mContext.setTheme(themeResId);
+        }
+        if (shadeThemeChanged) {
+            mShadeContext.setTheme(themeResId);
+        }
+        if (appThemeChanged) {
             mConfigurationController.notifyThemeChanged();
+        }
+        if (shadeThemeChanged) {
+            mShadeConfigurationControllerLazy.get().notifyThemeChanged();
         }
     }
 
@@ -2460,6 +2477,10 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces {
     private final IDreamManager mDreamManager;
     private final WindowManagerProvider mWindowManagerProvider;
     private final SessionTracker mSessionTracker;
+    // The shade window (lock screen included) has a context of its own; it needs the
+    // lock wallpaper's theme too.
+    private final Context mShadeContext;
+    private final Lazy<ConfigurationController> mShadeConfigurationControllerLazy;
 
     protected Display mDisplay;
     private int mDisplayId;
