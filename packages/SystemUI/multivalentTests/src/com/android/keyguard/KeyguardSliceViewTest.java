@@ -18,6 +18,7 @@ package com.android.keyguard;
 import android.graphics.Color;
 import android.net.Uri;
 import android.testing.TestableLooper.RunWithLooper;
+import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 
 import androidx.slice.Slice;
@@ -28,6 +29,7 @@ import androidx.slice.widget.RowContent;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SmallTest;
 
+import com.android.settingslib.Utils;
 import com.android.systemui.SysuiTestCase;
 import com.android.systemui.keyguard.KeyguardSliceProvider;
 import com.android.systemui.res.R;
@@ -105,5 +107,30 @@ public class KeyguardSliceViewTest extends SysuiTestCase {
         mKeyguardSliceView.setDarkAmount(1);
         Assert.assertEquals("Should be using AOD text color", Color.WHITE,
                 mKeyguardSliceView.getTextColor());
+    }
+
+    @Test
+    public void onOverlayChanged_reResolvesWallpaperTextColor() {
+        ContextThemeWrapper context =
+                new ContextThemeWrapper(getContext(), R.style.Theme_SystemUI);
+        KeyguardSliceView view = (KeyguardSliceView) LayoutInflater.from(context)
+                .inflate(R.layout.keyguard_slice_view, null);
+        int darkWallpaperColor = Utils.getColorAttrDefaultColor(context,
+                R.attr.wallpaperTextColor);
+        view.setDarkAmount(0);
+        Assert.assertEquals(darkWallpaperColor, view.getTextColor());
+
+        // The lock wallpaper turns light: CentralSurfacesImpl.updateTheme() switches the
+        // theme of the inflating context and the controller calls onOverlayChanged().
+        context.setTheme(R.style.Theme_SystemUI_LightWallpaper);
+        int lightWallpaperColor = Utils.getColorAttrDefaultColor(context,
+                R.attr.wallpaperTextColor);
+        Assert.assertNotEquals(darkWallpaperColor, lightWallpaperColor);
+        view.onOverlayChanged();
+        Assert.assertEquals(lightWallpaperColor, view.getTextColor());
+
+        // AOD still blends the new color towards white.
+        view.setDarkAmount(1);
+        Assert.assertEquals(Color.WHITE, view.getTextColor());
     }
 }

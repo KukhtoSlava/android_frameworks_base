@@ -278,6 +278,11 @@ public class KeyguardSliceView extends LinearLayout {
                 ((KeyguardSliceTextView) child).onOverlayChanged();
             }
         }
+        // The lock wallpaper theme (Theme_SystemUI / Theme_SystemUI_LightWallpaper) changes
+        // the wallpaper text color: re-read it, otherwise the date keeps the color resolved
+        // at inflation. Applied after the text appearance above, which could carry a color.
+        mTextColor = Utils.getColorAttrDefaultColor(mContext, R.attr.wallpaperTextColor);
+        updateTextColors();
     }
     public void dump(PrintWriter pw, String[] args) {
         pw.println("KeyguardSliceView:");
