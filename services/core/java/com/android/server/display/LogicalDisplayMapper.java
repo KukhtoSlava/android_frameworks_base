@@ -1204,7 +1204,13 @@ class LogicalDisplayMapper implements DisplayDeviceRepository.Listener {
         // Choose a display group based on the content mode type of the display.
         String requiredGroupType = GROUP_TYPE_PRIMARY;
 
-        if (mFlags.isSeparateTimeoutsEnabled() && TextUtils.isEmpty(groupName)) {
+        // An explicit FLAG_OWN_DISPLAY_GROUP bypasses the content-mode allocator: such a display
+        // stays out of the default group, so it does not sleep or lock with it, and it never
+        // joins an allocator-named group shared with other displays.
+        final boolean explicitOwnGroup =
+                (displayDeviceInfo.flags & DisplayDeviceInfo.FLAG_OWN_DISPLAY_GROUP) != 0;
+        if (mFlags.isSeparateTimeoutsEnabled() && TextUtils.isEmpty(groupName)
+                && !explicitOwnGroup) {
             requiredGroupType = mDisplayGroupAllocator.decideRequiredGroupTypeLocked(
                     display, displayDeviceInfo.type);
             decidedGroupId = calculateGroupId(requiredGroupType, mDisplayGroups);
@@ -1235,7 +1241,8 @@ class LogicalDisplayMapper implements DisplayDeviceRepository.Listener {
         DisplayGroup newGroup = getDisplayGroupLocked(groupId);
         if (newGroup == null) {
             newGroup = new DisplayGroup(groupId);
-            newGroup.setGroupName(groupName);
+            // Never null: the allocator compares group names.
+            newGroup.setGroupName(groupName != null ? groupName : "");
             mDisplayGroups.append(groupId, newGroup);
 
             int reason = mDisplayGroupAllocator.getContentModeForDisplayLocked(
