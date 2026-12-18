@@ -54,6 +54,7 @@ import static android.view.Display.DEFAULT_DISPLAY;
 import static android.view.Display.INVALID_DISPLAY;
 import static android.view.Display.STATE_OFF;
 import static android.view.Display.TYPE_EXTERNAL;
+import static android.view.Display.TYPE_VIRTUAL;
 import static android.view.KeyEvent.KEYCODE_BACK;
 import static android.view.KeyEvent.KEYCODE_HOME;
 import static android.view.KeyEvent.KEYCODE_POWER;
@@ -7066,7 +7067,11 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 if (fromHomeKey) {
                     dock.putExtra(WindowManagerPolicy.EXTRA_FROM_HOME_KEY, fromHomeKey);
                 }
-                startActivityAsUser(dock, UserHandle.CURRENT, displayId);
+                // A virtual display may hold the focus. The dock app belongs on the phone's screen.
+                DisplayInfo dockDisplay = mDisplayManagerInternal.getDisplayInfo(displayId);
+                boolean isVirtual = dockDisplay != null && dockDisplay.type == TYPE_VIRTUAL;
+                startActivityAsUser(dock, UserHandle.CURRENT,
+                        isVirtual ? DEFAULT_DISPLAY : displayId);
                 return;
             } catch (ActivityNotFoundException e) {
             }
