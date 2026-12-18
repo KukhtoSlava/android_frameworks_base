@@ -121,7 +121,6 @@ constructor(
             return
         }
         dumpManager.registerDumpable(this)
-        updateValues()
         userTracker.addCallback(userChangedCallback, backgroundExecutor)
         globalSettings.registerContentObserverSync(deviceProvisionedUri, observer)
         secureSettings.registerContentObserverForUserSync(
@@ -129,14 +128,21 @@ constructor(
             observer,
             UserHandle.USER_ALL
         )
+        // Read the values only once the observers are registered: a setup app that marks the
+        // device and user as set up right after boot would otherwise slip in between, and the
+        // shade would stay locked out of quick settings until SystemUI restarts.
+        updateValues()
     }
 
     @WorkerThread
     private fun updateValues(updateDeviceProvisioned: Boolean = true, updateUser: Int = ALL_USERS) {
-        if (updateDeviceProvisioned) {
-            deviceProvisioned.set(globalSettings.getInt(Settings.Global.DEVICE_PROVISIONED, 0) != 0)
-        }
         synchronized(lock) {
+            // Read and stored under the lock, so an older read can't overwrite a newer one.
+            if (updateDeviceProvisioned) {
+                deviceProvisioned.set(
+                    globalSettings.getInt(Settings.Global.DEVICE_PROVISIONED, 0) != 0
+                )
+            }
             if (updateUser == ALL_USERS) {
                 val n = userSetupComplete.size()
                 for (i in 0 until n) {
